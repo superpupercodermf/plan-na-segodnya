@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f3ed">
+  <title>Сегодня — план на день</title>
+  <style>
+    :root{--ink:#202720;--muted:#777d73;--paper:#f5f3ed;--card:#fffefa;--line:#e7e5dc;--green:#426a4c;--pale:#eaf0e7;--orange:#e49b62}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    .wrap{width:min(920px,calc(100% - 36px));margin:0 auto;padding:58px 0 70px}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:38px}.brand{font-size:15px;font-weight:750;letter-spacing:.08em;text-transform:uppercase}.brand i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--orange);margin-right:9px}
+    .date{font-size:14px;color:var(--muted)}.hero{display:grid;grid-template-columns:1fr auto;align-items:end;gap:20px;margin-bottom:28px}
+    h1{font-size:clamp(38px,7vw,62px);line-height:1.02;letter-spacing:-.055em;margin:0 0 12px}.subtitle{margin:0;color:var(--muted)}
+    .progress{text-align:right;color:var(--muted);font-size:13px}.count{font-size:27px;color:var(--green);font-weight:700;letter-spacing:-.04em}.bar{height:5px;width:128px;border-radius:9px;background:#e5e3da;overflow:hidden;margin-top:7px}.bar span{height:100%;display:block;width:0;background:var(--green);transition:width .25s}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 30px #28362208}
+    .composer{padding:9px;display:flex;gap:9px;margin-bottom:18px}.composer input{flex:1;min-width:0;border:0;background:transparent;padding:12px 14px;font:inherit;outline:none;color:var(--ink)}.composer input::placeholder{color:#a3a69d}
+    button{font:inherit;cursor:pointer}.add{border:0;border-radius:13px;background:var(--green);color:white;padding:11px 19px;font-weight:650}.add:hover{background:#34583e}
+    .toolbar{display:flex;align-items:center;justify-content:space-between;padding:0 5px 11px;color:var(--muted);font-size:13px}.filters{display:flex;gap:5px}.filter{border:0;background:transparent;color:inherit;padding:6px 10px;border-radius:20px;font-size:13px}.filter.active{background:var(--pale);color:var(--green);font-weight:650}
+    .tasks{overflow:hidden}.task{display:flex;align-items:center;gap:13px;padding:16px 19px;border-bottom:1px solid var(--line);animation:appear .18s ease}.task:last-child{border-bottom:0}
+    @keyframes appear{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+    .check{width:21px;height:21px;flex:0 0 21px;border:1.5px solid #c9cec4;border-radius:50%;background:transparent;color:white;display:grid;place-items:center;padding:0}.check:hover{border-color:var(--green)}.task.done .check{background:var(--green);border-color:var(--green)}
+    .task-text{flex:1;overflow-wrap:anywhere}.task.done .task-text{color:#9b9e95;text-decoration:line-through}.remove{border:0;background:transparent;color:#a9aca4;font-size:20px;line-height:1;padding:4px 7px;border-radius:8px}.remove:hover{background:#f6ebe6;color:#a95039}
+    .empty{padding:32px 18px;text-align:center;color:var(--muted)}.empty strong{display:block;color:var(--ink);font-weight:650;margin-bottom:4px}
+    .bottom{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:12px;padding:15px 5px 0}.clear{border:0;background:none;color:inherit;font-size:12px;padding:4px}.clear:hover{color:var(--green)}
+    .footnote{text-align:center;color:#a1a399;font-size:12px;margin-top:44px}
+    @media(max-width:560px){.wrap{padding-top:30px}.hero{grid-template-columns:1fr}.progress{display:flex;align-items:center;gap:10px;text-align:left}.bar{width:100px;margin:0}.count{font-size:20px}.toolbar{align-items:flex-start;gap:6px;flex-direction:column}.filter:first-child{padding-left:2px}.bottom{gap:10px}.composer{gap:3px}.add{padding-inline:13px}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header><div class="brand"><i></i>Сегодня</div><div class="date" id="date"></div></header>
+    <section class="hero">
+      <div><h1>План на день.</h1><p class="subtitle">Небольшие шаги тоже ведут вперёд.</p></div>
+      <div class="progress"><span class="count" id="count">0 / 0</span><div class="bar"><span id="bar"></span></div></div>
+    </section>
+    <form class="composer card" id="form"><input id="new-task" maxlength="140" placeholder="Что важно сделать сегодня?" autocomplete="off" aria-label="Новое дело"><button class="add" type="submit">Добавить <span aria-hidden="true">＋</span></button></form>
+    <div class="toolbar"><span id="summary">Твои дела</span><nav class="filters" aria-label="Фильтр дел"><button class="filter active" data-filter="all">Все</button><button class="filter" data-filter="active">В планах</button><button class="filter" data-filter="done">Готово</button></nav></div>
+    <section class="tasks card" id="tasks" aria-live="polite"></section>
+    <div class="bottom"><span id="remaining"></span><button class="clear" id="clear">Удалить выполненные</button></div>
+    <p class="footnote">Твой план хранится только в этом браузере.</p>
+  </main>
+  <script>
+    const KEY = "segodnya.tasks.v1";
+    let tasks = JSON.parse(localStorage.getItem(KEY) || "[]");
+    let filter = "all";
+    const list = document.querySelector("#tasks");
+    const word = (n, forms) => { n = Math.abs(n) % 100; const n1 = n % 10; if(n > 10 && n < 20) return forms[2]; if(n1 > 1 && n1 < 5) return forms[1]; if(n1 === 1) return forms[0]; return forms[2]; };
+    document.querySelector("#date").textContent = new Intl.DateTimeFormat("ru-RU",{weekday:"long",day:"numeric",month:"long"}).format(new Date());
+    function save(){ localStorage.setItem(KEY, JSON.stringify(tasks)); render(); }
+    function render(){
+      const visible = tasks.filter(t => filter === "all" || (filter === "done" ? t.done : !t.done));
+      list.replaceChildren();
+      if(!visible.length){
+        const empty = document.createElement("div"); empty.className="empty";
+        const title = document.createElement("strong");
+        title.textContent = tasks.length ? (filter === "done" ? "Пока ничего не готово" : "Все дела выполнены!") : "Пока план пуст";
+        const note = document.createElement("span"); note.textContent = tasks.length ? (filter === "done" ? "Отмечай готовые дела, и они появятся здесь." : "Отличный повод выдохнуть или добавить новое дело.") : "Добавь первое дело — и день станет понятнее.";
+        empty.append(title,note); list.append(empty);
+      } else visible.forEach(task => {
+        const row = document.createElement("article"); row.className = "task" + (task.done ? " done" : "");
+        const check = document.createElement("button"); check.className="check"; check.setAttribute("aria-label", task.done ? "Вернуть в план" : "Отметить выполненным"); check.textContent = task.done ? "✓" : "";
+        check.addEventListener("click",()=>{task.done=!task.done;save();});
+        const text = document.createElement("span"); text.className="task-text"; text.textContent=task.text;
+        const remove = document.createElement("button"); remove.className="remove"; remove.setAttribute("aria-label","Удалить дело"); remove.textContent="×";
+        remove.addEventListener("click",()=>{tasks=tasks.filter(t=>t.id!==task.id);save();});
+        row.append(check,text,remove);list.append(row);
+      });
+      const done=tasks.filter(t=>t.done).length, left=tasks.length-done;
+      document.querySelector("#count").textContent=done+" / "+tasks.length;
+      document.querySelector("#bar").style.width=(tasks.length ? done/tasks.length*100 : 0)+"%";
+      document.querySelector("#summary").textContent=tasks.length ? tasks.length+" "+word(tasks.length,["дело","дела","дел"]) : "Твои дела";
+      document.querySelector("#remaining").textContent=left ? "Осталось "+left+" "+word(left,["дело","дела","дел"]) : (tasks.length ? "Всё на сегодня готово ✨" : "");
+      document.querySelector("#clear").hidden=!done;
+      document.querySelectorAll(".filter").forEach(b=>b.classList.toggle("active",b.dataset.filter===filter));
+    }
+    document.querySelector("#form").addEventListener("submit",e=>{e.preventDefault();const input=document.querySelector("#new-task"),text=input.value.trim();if(!text)return;tasks.unshift({id:crypto.randomUUID(),text,done:false});input.value="";save();input.focus();});
+    document.querySelectorAll(".filter").forEach(b=>b.addEventListener("click",()=>{filter=b.dataset.filter;render();}));
+    document.querySelector("#clear").addEventListener("click",()=>{tasks=tasks.filter(t=>!t.done);save();});
+    render();
+  </script>
+</body>
+</html>
